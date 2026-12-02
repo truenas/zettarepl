@@ -17,6 +17,9 @@ __all__ = ["get_empty_snapshots_for_deletion"]
 def get_empty_snapshots_for_deletion(
     shell: Shell, tasks_with_snapshot_names: list[tuple[PeriodicSnapshotTask, str]],
 ) -> list[Snapshot]:
+    if all(task.allow_empty for task, _ in tasks_with_snapshot_names):
+        return []
+
     datasets = list_datasets(shell)
 
     datasets__allow_empty = defaultdict(list)
