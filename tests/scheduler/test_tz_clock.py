@@ -49,3 +49,16 @@ def test__time_forward():
         datetime(2010, 8, 30, 23, 0, 0),
         None,
     )
+
+
+def test__set_timezone_is_not_a_step_back():
+    tz_clock = TzClock(ZoneInfo("UTC"), datetime(2010, 8, 30, 22, 59, 59))
+
+    tz_clock.set_timezone(ZoneInfo("Etc/GMT+8"))
+
+    assert tz_clock.tick(datetime(2010, 8, 30, 23, 0, 0)) == TzClockDateTime(
+        datetime(2010, 8, 30, 15, 0, 0),
+        datetime(2010, 8, 30, 15, 0, 0, tzinfo=ZoneInfo("Etc/GMT+8")),
+        datetime(2010, 8, 30, 23, 0, 0),
+        None,
+    )

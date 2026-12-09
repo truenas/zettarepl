@@ -5,7 +5,6 @@ install_requires = [
     "croniter",
     "jsonschema",
     "paramiko",
-    "python-dateutil",
     "pyyaml",
 ]
 

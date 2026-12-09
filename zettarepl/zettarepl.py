@@ -89,9 +89,9 @@ class Zettarepl:
     def set_observer(self, observer: Callable[[ObserverMessage], Any] | None) -> None:
         self.observer = observer
 
-    def set_config(self, max_parallel_replication_tasks: int | None, timezone: tzinfo) -> None:
+    def set_config(self, max_parallel_replication_tasks: int | None, timezone: tzinfo | None) -> None:
         self.max_parallel_replication_tasks = max_parallel_replication_tasks
-        self.scheduler.tz_clock.timezone = timezone
+        self.scheduler.tz_clock.set_timezone(timezone)
 
     def set_tasks(self, tasks: Sequence[Task]) -> None:
         self.tasks = tasks

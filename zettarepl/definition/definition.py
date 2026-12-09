@@ -8,8 +8,6 @@ from typing import Any, Sequence
 
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from dateutil.tz import tzlocal
-
 from zettarepl.replication.task.task import ReplicationTask
 from zettarepl.snapshot.task.task import PeriodicSnapshotTask
 from zettarepl.task import Task
@@ -57,7 +55,7 @@ class Definition:
         self,
         tasks: Sequence[Task],
         max_parallel_replication_tasks: int | None,
-        timezone: tzinfo,
+        timezone: tzinfo | None,
         errors: list[DefinitionError],
     ) -> None:
         self.tasks = tasks
@@ -80,7 +78,7 @@ class Definition:
 
         max_parallel_replication_tasks = data.get("max-parallel-replication-tasks")
 
-        timezone: tzinfo = tzlocal()
+        timezone: tzinfo | None = None
         if "timezone" in data:
             try:
                 timezone = ZoneInfo(data["timezone"])
