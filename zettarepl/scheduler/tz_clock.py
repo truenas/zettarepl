@@ -12,10 +12,13 @@ TzClockDateTime = namedtuple("TzClockDateTime", ["datetime", "offset_aware_datet
 
 
 class TzClock:
-    def __init__(self, tz: tzinfo, utcnow: datetime) -> None:
-        self.timezone: tzinfo = tz
-
+    def __init__(self, tz: tzinfo | None, utcnow: datetime) -> None:
+        """A `None` time zone means the system time zone."""
         self.utcnow: datetime = utcnow
+        self.set_timezone(tz)
+
+    def set_timezone(self, tz: tzinfo | None) -> None:
+        self.timezone: tzinfo | None = tz
         self.now: datetime = self._calculate_now(self.utcnow)
         self.now_naive: datetime = self.now.replace(tzinfo=None)
 

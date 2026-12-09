@@ -7,8 +7,6 @@ import signal
 import threading
 from typing import Any
 
-from dateutil.tz import tzlocal
-
 from zettarepl.definition.definition import (
     Definition,
     DefinitionError,
@@ -66,7 +64,7 @@ class Daemon:
         self.commands: queue.Queue[dict[str, Any]] = queue.Queue()
 
         self.clock = Clock()
-        tz_clock = TzClock(tzlocal(), self.clock.now)
+        tz_clock = TzClock(None, self.clock.now)
         self.zettarepl = Zettarepl(Scheduler(self.clock, tz_clock), LocalShell(), middleware_client=self.client)
         self.zettarepl.set_observer(self._observer)
 
