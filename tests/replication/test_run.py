@@ -147,6 +147,44 @@ def test__calculate_replication_step_templates(replication_task, src_datasets, r
                     ]
 
 
+@pytest.mark.parametrize("allow_from_scratch,listed_datasets", [
+    # `data/dst/child` was listed together with its parent. `data/dst/missing` was not listed at all, and
+    # `data/dst/new` only appeared in the snapshot listing.
+    (False, ["data/dst", "data/dst/missing", "data/dst/new"]),
+    # Replication from scratch may destroy any target
+    (True, ["data/dst", "data/dst/child", "data/dst/missing", "data/dst/new"]),
+])
+def test__calculate_replication_step_templates__dst_context(allow_from_scratch, listed_datasets):
+    replication_task = Mock(source_datasets=["data/src"], target_dataset="data/dst", recursive=True, replicate=False,
+                            exclude=[], properties=False, properties_exclude=[], properties_override={},
+                            allow_from_scratch=allow_from_scratch)
+    dst_context = Mock()
+
+    source = {"data/src": {}, "data/src/child": {}, "data/src/missing": {}, "data/src/new": {}}
+    with patch("zettarepl.replication.run.list_datasets_with_snapshots", Mock(return_value=source)):
+        with patch("zettarepl.replication.run.list_datasets_with_properties", Mock(return_value=[
+            {"name": "data/dst", "readonly": "on", "receive_resume_token": "-"},
+            {"name": "data/dst/child", "readonly": "off", "receive_resume_token": "token"},
+        ])) as list_properties:
+            with patch("zettarepl.replication.run.list_snapshots_for_datasets", Mock(return_value={
+                "data/dst": {"snap-1": "1"},
+                "data/dst/child": {},
+                "data/dst/new": {"snap-1": "2"},
+            })):
+                templates = calculate_replication_step_templates(replication_task, "data/src", Mock(), dst_context)
+
+    assert [template.src_dataset for template in templates] == list(source)
+    assert [c.args[1] for c in list_properties.call_args_list] == listed_datasets
+
+    assert dst_context.datasets == {
+        "data/dst": {"snap-1": "1"},
+        "data/dst/child": {},
+        "data/dst/new": {"snap-1": "2"},
+    }
+    assert dst_context.datasets_readonly == {"data/dst": True, "data/dst/child": False}
+    assert dst_context.datasets_receive_resume_tokens == {"data/dst": None, "data/dst/child": "token"}
+
+
 def test__get_target_dataset__1():
     assert get_target_dataset(
         Mock(source_datasets=["data/src"], target_dataset="data/dst"),
