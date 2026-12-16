@@ -424,8 +424,18 @@ Prerequisites:
 * FreeBSD or Linux VM with recent Python 3 installation. TrueNAS preferred (there are some TrueNAS-specific tests that
   will otherwise fail) but not required.
 * `sysctl vfs.usermount=1` for FreeBSD
+* `PerSourcePenalties no` in `/etc/ssh/sshd_config`. On TrueNAS, middleware regenerates this file, so set the
+  option through it. `Match` blocks make the option invalid, so turn off password authentication too:
+  ```
+  midclt call ssh.update '{"passwordauth": false, "options": "PerSourcePenalties no"}'
+  ```
 * root SSH key that will allow passwordless `ssh root@localhost`
-* `user` user with the same SSH key
+* `user` user with the same SSH key. On TrueNAS, create it with `midclt call user.create`:
+  ```
+  midclt call user.create '{"username": "user", "full_name": "user", "group_create": true, "home": "/mnt/tank/home",
+      "home_create": true, "shell": "/usr/bin/bash", "password_disabled": true, "smb": false,
+      "sshpubkey": "<contents of /root/.ssh/id_rsa.pub>"}'
+  ```
 * `tank` ZFS pool mounted in `/mnt/tank`
 * pytest installed (just run `easy_install pytest`)
 
