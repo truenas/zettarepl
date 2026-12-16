@@ -461,6 +461,17 @@ def calculate_replication_step_templates(
 
                 valid_properties.add(property_name)
 
+        templates.append(
+            ReplicationStepTemplate(replication_task, src_context, dst_context, source_dataset, target_dataset,
+                                    valid_properties)
+        )
+
+        # The target may already have been listed recursively with its parent dataset. Still list it if it only
+        # appeared in the snapshot listing (it has no properties yet), or if replication from scratch may destroy it.
+        target = dst_context.datasets.get(target_dataset)
+        if target is not None and target.readonly is not None and not replication_task.allow_from_scratch:
+            continue
+
         try:
             target_datasets = {
                 dataset["name"]: dataset
@@ -480,11 +491,6 @@ def calculate_replication_step_templates(
                     readonly=properties.get("readonly"),
                     receive_resume_token=properties.get("receive_resume_token"),
                 )
-
-        templates.append(
-            ReplicationStepTemplate(replication_task, src_context, dst_context, source_dataset, target_dataset,
-                                    valid_properties)
-        )
 
     return templates
 
