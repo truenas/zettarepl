@@ -54,8 +54,11 @@ def test_replication_data_progress():
 
     assert len(calls) == 2
 
-    assert 1024 * 1024 * 0.8 <= calls[0][0][0].src_size <= 1024 * 1024 * 1.2
-    assert 0 <= calls[0][0][0].dst_size <= 10240 * 1.2
+    # `zfs recv` holds the incoming stream in memory (`zfs_recv_queue_length` / `zfs_recv_queue_ff`,
+    # `zfs_recv_write_batch_size`) and `used` only changes on a txg sync, so the destination size is not
+    # proportional to the bytes received. Only check that the progress reports are sane and monotonic.
+    for call in calls:
+        assert 1024 * 1024 * 0.8 <= call[0][0].src_size <= 1024 * 1024 * 1.2
+        assert 0 <= call[0][0].dst_size <= 1024 * 1024 * 1.2
 
-    assert 1024 * 1024 * 0.8 <= calls[1][0][0].src_size <= 1024 * 1024 * 1.2
-    assert 10240 * 6 * 0.8 <= calls[1][0][0].dst_size <= 10240 * 6 * 1.2
+    assert calls[0][0][0].dst_size <= calls[1][0][0].dst_size
