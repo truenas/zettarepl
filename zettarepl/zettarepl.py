@@ -39,7 +39,7 @@ from zettarepl.snapshot.task.task import PeriodicSnapshotTask
 from zettarepl.task import Task
 from zettarepl.transport.compare import are_same_host
 from zettarepl.transport.interface import Shell, Transport
-from zettarepl.transport.local import LocalShell
+from zettarepl.transport.local import LocalShell, LocalTransport
 from zettarepl.truenas.removal_dates import get_removal_dates
 from zettarepl.utils.itertools import bisect_by_class, select_by_class, sortedgroupby
 from zettarepl.utils.logging import ReplicationTaskLoggingLevelFilter
@@ -279,18 +279,15 @@ class Zettarepl:
             if not are_same_host(t1.transport, t2.transport):
                 return True
 
-            return not any(
-                (
-                    is_child(get_target_dataset(t1, dataset1), get_target_dataset(t2, dataset2)) or
-                    is_child(get_target_dataset(t2, dataset2), get_target_dataset(t1, dataset1))
-                )
-                for dataset1 in t1.source_datasets
-                for dataset2 in t2.source_datasets
-            )
+            return not self._replication_tasks_targets_overlap(t1, t2)
         else:
             if t1.direction == ReplicationDirection.PULL and t2.direction == ReplicationDirection.PUSH:
                 t1, t2 = t2, t1
             # Now t1 is PUSH, t2 is PULL
+
+            # A PUSH task with local transport writes to the same host as a PULL task
+            if isinstance(t1.transport, LocalTransport) and self._replication_tasks_targets_overlap(t1, t2):
+                return False
 
             return (
                 # Do not write to local dataset from which we are pushing
@@ -303,14 +300,27 @@ class Zettarepl:
                 ) and
 
                 # Do not write to remote dataset from which we are pulling
-                all(
-                    (
-                        not is_child(t1.target_dataset, source_dataset) and
-                        not is_child(source_dataset, t1.target_dataset)
+                (
+                    not are_same_host(t1.transport, t2.transport) or
+                    all(
+                        (
+                            not is_child(t1.target_dataset, source_dataset) and
+                            not is_child(source_dataset, t1.target_dataset)
+                        )
+                        for source_dataset in t2.source_datasets
                     )
-                    for source_dataset in t2.source_datasets
                 )
             )
+
+    def _replication_tasks_targets_overlap(self, t1: ReplicationTask, t2: ReplicationTask) -> bool:
+        return any(
+            (
+                is_child(get_target_dataset(t1, dataset1), get_target_dataset(t2, dataset2)) or
+                is_child(get_target_dataset(t2, dataset2), get_target_dataset(t1, dataset1))
+            )
+            for dataset1 in t1.source_datasets
+            for dataset2 in t2.source_datasets
+        )
 
     def _spawn_replication_task(self, now: datetime, replication_task: ReplicationTask) -> None:
         self.running_tasks.append(replication_task)
