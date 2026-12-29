@@ -7,6 +7,8 @@ from unittest.mock import ANY, call, Mock, patch
 from zettarepl.replication.task.direction import ReplicationDirection
 from zettarepl.replication.task.task import ReplicationTask
 from zettarepl.snapshot.snapshot import Snapshot
+from zettarepl.transport.local import LocalTransport
+from zettarepl.transport.ssh import SshTransport
 from zettarepl.zettarepl import Zettarepl
 
 
@@ -114,8 +116,25 @@ def test__can_run_in_parallel__same_direction(t1, t2, can):
 
 
 @pytest.mark.parametrize("t1,t2,can", [
-    (Mock(source_datasets=["src"], target_dataset="dst/work"),
-     Mock(source_datasets=["dst/games"], target_dataset="src/weekend"),
+    # Pulls into the local dataset that is being pushed
+    (Mock(transport=Mock(spec=SshTransport, hostname="b"), source_datasets=["src"], target_dataset="dst/work"),
+     Mock(transport=Mock(spec=SshTransport, hostname="c"), source_datasets=["games"], target_dataset="src/weekend"),
+     False),
+    # Pushes into the remote dataset that is being pulled
+    (Mock(transport=Mock(spec=SshTransport, hostname="b"), source_datasets=["src"], target_dataset="data/xfr"),
+     Mock(transport=Mock(spec=SshTransport, hostname="b"), source_datasets=["data/xfr"], target_dataset="dst"),
+     False),
+    # The same dataset name on different remote hosts
+    (Mock(transport=Mock(spec=SshTransport, hostname="b"), source_datasets=["src"], target_dataset="data/xfr"),
+     Mock(transport=Mock(spec=SshTransport, hostname="c"), source_datasets=["data/xfr"], target_dataset="dst"),
+     True),
+    # The same dataset name on the local host and on a remote host
+    (Mock(transport=LocalTransport(), source_datasets=["src"], target_dataset="data/xfr"),
+     Mock(transport=Mock(spec=SshTransport, hostname="b"), source_datasets=["data/xfr"], target_dataset="dst"),
+     True),
+    # Both tasks write to the same local dataset
+    (Mock(transport=LocalTransport(), source_datasets=["src"], target_dataset="data/xfr"),
+     Mock(transport=Mock(spec=SshTransport, hostname="b"), source_datasets=["data/xfr"], target_dataset="data/xfr"),
      False),
 ])
 def test__can_run_in_parallel__different_direction(t1, t2, can):
@@ -125,3 +144,4 @@ def test__can_run_in_parallel__different_direction(t1, t2, can):
     zettarepl = Zettarepl(Mock(), Mock())
 
     assert zettarepl._replication_tasks_can_run_in_parallel(t1, t2) == can
+    assert zettarepl._replication_tasks_can_run_in_parallel(t2, t1) == can
