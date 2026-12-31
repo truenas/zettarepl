@@ -44,6 +44,12 @@ def parse_zfs_progress_value(s):
 class ProgressReportMixin:
     stop_progress_observer = None
 
+    def wait(self):
+        try:
+            super().wait()
+        finally:
+            self._stop_progress_observer()
+
     def _get_send_shell(self):
         raise NotImplementedError
 

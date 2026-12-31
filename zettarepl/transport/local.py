@@ -134,14 +134,13 @@ class LocalShell(Shell):
             shutil.copyfileobj(f, dst)
 
 
-class LocalReplicationProcess(ReplicationProcess, ProgressReportMixin):
+class LocalReplicationProcess(ProgressReportMixin, ReplicationProcess):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
         self.async_exec = None
-        self.encryption_context = None
 
-    def run(self):
+    def _run(self):
         if self.compression is not None:
             raise ReplicationConfigurationError("compression is not supported for local replication (it has no sense)")
 
@@ -179,17 +178,9 @@ class LocalReplicationProcess(ReplicationProcess, ProgressReportMixin):
         if report_progress:
             self._start_progress_observer()
 
-    def wait(self):
-        success = False
-        try:
-            with ZfsSendRecvExceptionHandler(self):
-                self.async_exec.wait()
-                success = True
-        finally:
-            if self.encryption_context is not None:
-                self.encryption_context.exit(success)
-
-            self._stop_progress_observer()
+    def _wait(self):
+        with ZfsSendRecvExceptionHandler(self):
+            self.async_exec.wait()
 
     def stop(self):
         return self.async_exec.stop()

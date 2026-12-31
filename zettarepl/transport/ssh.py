@@ -52,7 +52,7 @@ class SshClientCapabilities:
         return SshClientCapabilities(executable, supports_none_cipher)
 
 
-class SshReplicationProcess(ReplicationProcess, ProgressReportMixin):
+class SshReplicationProcess(ProgressReportMixin, ReplicationProcess):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
@@ -60,9 +60,8 @@ class SshReplicationProcess(ReplicationProcess, ProgressReportMixin):
         self.host_key_file = None
 
         self.async_exec = None
-        self.encryption_context = None
 
-    def run(self):
+    def _run(self):
         report_progress = self._zfs_send_can_report_progress()
 
         self.private_key_file = tempfile.NamedTemporaryFile("w")
@@ -159,8 +158,7 @@ class SshReplicationProcess(ReplicationProcess, ProgressReportMixin):
             self.host_key_file.close()
             raise
 
-    def wait(self):
-        success = False
+    def _wait(self):
         try:
             with ZfsSendRecvExceptionHandler(self):
                 try:
@@ -175,16 +173,9 @@ class SshReplicationProcess(ReplicationProcess, ProgressReportMixin):
 
                 for warning in warnings_from_zfs_success(stdout):
                     self.notify_warning_observer(warning)
-
-                success = True
         finally:
             self.private_key_file.close()
             self.host_key_file.close()
-
-            if self.encryption_context is not None:
-                self.encryption_context.exit(success)
-
-            self._stop_progress_observer()
 
     def stop(self):
         return self.async_exec.stop()

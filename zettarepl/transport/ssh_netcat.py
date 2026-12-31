@@ -59,9 +59,7 @@ class SshNetcatReplicationProcess(ReplicationProcess):
         self.listen_exec_error = None
         self.listen_exec_terminated = threading.Event()
 
-        self.encryption_context = None
-
-    def run(self):
+    def _run(self):
         if self.compression is not None:
             raise ReplicationConfigurationError("compression is not supported for ssh+netcat replication")
 
@@ -199,8 +197,7 @@ class SshNetcatReplicationProcess(ReplicationProcess):
 
         self.connect_exec = connect_shell.exec_async(connect_args, stdin=helper)
 
-    def wait(self):
-        success = False
+    def _wait(self):
         try:
             with ZfsSendRecvExceptionHandler(self, sudo_handler=self._sudo_error_handler):
                 self.connect_exec.wait()
@@ -221,13 +218,8 @@ class SshNetcatReplicationProcess(ReplicationProcess):
 
             if self.listen_exec_error is not None:
                 raise SshNetcatExecException(None, self.listen_exec_error)
-
-            success = True
         finally:
             self.stop()
-
-            if self.encryption_context is not None:
-                self.encryption_context.exit(success)
 
     def stop(self):
         self.listen_exec.stop()

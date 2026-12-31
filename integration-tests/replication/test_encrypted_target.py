@@ -7,7 +7,7 @@ import textwrap
 import pytest
 import yaml
 
-from zettarepl.utils.test import create_dataset, run_replication_test, transports
+from zettarepl.utils.test import create_dataset, run_replication_test, set_localhost_transport_options, transports
 
 
 @pytest.mark.parametrize("has_data", [True, False])
@@ -279,3 +279,43 @@ def test_encrypt_recursive(encryption):
         subprocess.check_output("zfs get -H -o value keyformat tank/dst/child", shell=True).decode().strip() ==
         f'{encryption["key-format"]}'
     )
+
+
+def test_failed_start_removes_temporary_key():
+    subprocess.call("zfs destroy -r tank/src", shell=True)
+    subprocess.call("zfs destroy -r tank/dst", shell=True)
+
+    create_dataset("tank/src")
+    subprocess.check_call("zfs snapshot tank/src@2018-10-01_01-00", shell=True)
+
+    definition = yaml.safe_load(textwrap.dedent("""\
+        timezone: "UTC"
+
+        replication-tasks:
+          src:
+            direction: push
+            transport:
+              type: ssh+netcat
+              hostname: 127.0.0.1
+              active-side: local
+              active-side-min-port: 22
+              active-side-max-port: 22
+            source-dataset: tank/src
+            target-dataset: tank/dst
+            recursive: true
+            properties: false
+            encryption:
+              key: password
+              key-format: passphrase
+              key-location: $TrueNAS
+            also-include-naming-schema:
+              - "%Y-%m-%d_%H-%M"
+            auto: false
+            retention-policy: none
+            retries: 1
+    """))
+    set_localhost_transport_options(definition["replication-tasks"]["src"]["transport"])
+    error = run_replication_test(definition, success=False)
+
+    assert "Failed to listen specified port range" in error.error
+    assert glob.glob("/tmp/zettarepl-key-*") == []

@@ -166,6 +166,8 @@ class ReplicationProcess:
 
         self.logger = PrefixLoggerAdapter(self.transport.logger, f"replication_process:{replication_task_id}")
 
+        self.encryption_context = None
+
         self.progress_observers = []
         self.warning_observers = []
 
@@ -194,12 +196,29 @@ class ReplicationProcess:
                                     exc_info=True)
 
     def run(self):
-        raise NotImplementedError
+        try:
+            self._run()
+        except Exception:
+            if self.encryption_context is not None:
+                self.encryption_context.exit(False)
+            raise
 
     def wait(self):
-        raise NotImplementedError
+        success = False
+        try:
+            self._wait()
+            success = True
+        finally:
+            if self.encryption_context is not None:
+                self.encryption_context.exit(success)
 
     def stop(self):
+        raise NotImplementedError
+
+    def _run(self):
+        raise NotImplementedError
+
+    def _wait(self):
         raise NotImplementedError
 
 
