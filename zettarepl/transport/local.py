@@ -128,9 +128,10 @@ class LocalShell(Shell):
     def is_dir(self, path):
         return os.path.isdir(path)
 
-    def put_file(self, f, dst_path):
-        with open(dst_path, "wb") as f2:
-            shutil.copyfileobj(f, f2)
+    def put_file(self, f, dst_path, mode):
+        with open(os.open(dst_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode), "wb") as dst:
+            os.fchmod(dst.fileno(), mode)
+            shutil.copyfileobj(f, dst)
 
 
 class LocalReplicationProcess(ReplicationProcess, ProgressReportMixin):

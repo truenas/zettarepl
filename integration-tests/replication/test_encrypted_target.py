@@ -1,4 +1,5 @@
 # -*- coding=utf-8 -*-
+import glob
 import os
 import subprocess
 import textwrap
@@ -123,7 +124,9 @@ def test_create_encrypted_target(encryption, key_location, transport):
                 subprocess.check_output(["midclt", "call", "--job", "pool.dataset.export_key", "tank/dst"]).decode().strip() ==
                 encryption["key"]
             )
+        assert glob.glob("/tmp/zettarepl-key-*") == []
     else:
+        assert oct(os.stat(encryption["key-location"]).st_mode & 0o777) == "0o600"
         assert (
             subprocess.check_output("zfs get -H -o value keylocation tank/dst", shell=True).decode().strip() ==
             f'file://{encryption["key-location"]}'

@@ -106,7 +106,7 @@ class Shell:
     def is_dir(self, path):
         raise NotImplementedError
 
-    def put_file(self, f, dst_path):
+    def put_file(self, f, dst_path, mode):
         raise NotImplementedError
 
     def __repr__(self):

@@ -2,8 +2,6 @@
 import io
 import json
 import logging
-import random
-import string
 
 from zettarepl.replication.error import ReplicationError
 from zettarepl.replication.task.encryption import KeyFormat
@@ -19,21 +17,21 @@ class EncryptionContext:
         self.replication_process = replication_process
         self.shell = shell
 
-        self.tmp_key_location = None
+        self.tmp_key_dir = None
 
     def enter(self):
         if self.replication_process.encryption.inherit:
             return ["encryption"], {}
         else:
             if self.replication_process.encryption.key_location == "$TrueNAS":
-                self.tmp_key_location = "/tmp/zettarepl-key-" + (
-                    "".join([random.choice(string.ascii_letters + string.digits) for _ in range(32)])
-                )
-                key_location = self.tmp_key_location
+                self.tmp_key_dir = self.shell.exec(["mktemp", "-d", "/tmp/zettarepl-key-XXXXXXXXXX"]).strip()
+                key_location = f"{self.tmp_key_dir}/key"
             else:
                 key_location = self.replication_process.encryption.key_location
 
-            self.shell.put_file(io.BytesIO(self.replication_process.encryption.key.encode("utf-8")), key_location)
+            self.shell.put_file(
+                io.BytesIO(self.replication_process.encryption.key.encode("utf-8")), key_location, 0o600,
+            )
 
             return [], {
                 "encryption": "on",
@@ -42,8 +40,8 @@ class EncryptionContext:
             }
 
     def exit(self, success):
-        if self.tmp_key_location is not None:
-            self.shell.exec(["rm", self.tmp_key_location])
+        if self.tmp_key_dir is not None:
+            self.shell.exec(["rm", "-r", self.tmp_key_dir])
 
         if (
             success and

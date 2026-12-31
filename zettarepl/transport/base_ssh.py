@@ -3,6 +3,7 @@ import errno
 import logging
 import io
 import shlex
+import shutil
 import socket
 import stat
 import threading
@@ -214,10 +215,12 @@ class SshTransportShell(Shell):
     def is_dir(self, path):
         return stat.S_ISDIR(self.get_sftp().lstat(path).st_mode)
 
-    def put_file(self, f, dst_path):
+    def put_file(self, f, dst_path, mode):
         sftp = self.get_sftp()
         incomplete_path = dst_path + ".incomplete"
-        sftp.putfo(f, incomplete_path)
+        with sftp.open(incomplete_path, "wb") as dst:
+            dst.chmod(mode)
+            shutil.copyfileobj(f, dst)
         sftp.rename(incomplete_path, dst_path)
 
 
