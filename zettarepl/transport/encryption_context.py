@@ -2,6 +2,7 @@
 import io
 import json
 import logging
+import re
 
 from zettarepl.replication.error import ReplicationError
 from zettarepl.replication.task.encryption import KeyFormat
@@ -48,12 +49,19 @@ class EncryptionContext:
             self.replication_process.encryption.key_location == "$TrueNAS" and
             self.replication_process.encryption.key_format != KeyFormat.PASSPHRASE
         ):
+            args = ["midclt", "call", "pool.dataset.insert_or_update_encrypted_record"]
+            record = json.dumps({
+                "name": self.replication_process.target_dataset,
+                "encryption_key": self.replication_process.encryption.key,
+                "key_format": self.replication_process.encryption.key_format.value.upper(),
+            })
             try:
-                self.shell.exec(["midclt", "call", "pool.dataset.insert_or_update_encrypted_record", json.dumps({
-                    "name": self.replication_process.target_dataset,
-                    "encryption_key": self.replication_process.encryption.key,
-                    "key_format": self.replication_process.encryption.key_format.value.upper(),
-                })])
+                version = re.search(r"([0-9]+)\.", self.shell.exec(["midclt", "call", "system.version"]))
+                if version and int(version.group(1)) >= 27:
+                    self.shell.exec(args + ["-"], stdin=record.encode("utf-8"))
+                else:
+                    # `midclt` before TrueNAS 27 cannot read an argument from stdin, so the key goes on its command line
+                    self.shell.exec(args + [record])
             except ExecException as e:
                 if e.returncode == 127:  # sh: midclt: not found
                     raise ReplicationError(
