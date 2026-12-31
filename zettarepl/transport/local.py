@@ -6,6 +6,7 @@ import os
 import shutil
 import signal
 import subprocess
+import tempfile
 
 from zettarepl.replication.error import ReplicationConfigurationError
 from zettarepl.utils.shlex import pipe
@@ -41,8 +42,16 @@ class LocalAsyncExec(AsyncExec):
 
     def run(self):
         self.logger.debug("Running %r", self.args)
-        self.process = subprocess.Popen(self.args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                        encoding=self.encoding, preexec_fn=os.setsid)
+        with contextlib.ExitStack() as stack:
+            stdin = None
+            if self.stdin is not None:
+                # An unnamed file holds stdin, because a pipe blocks the writer when the data exceeds the pipe buffer.
+                stdin = stack.enter_context(tempfile.TemporaryFile())
+                stdin.write(self.stdin)
+                stdin.seek(0)
+
+            self.process = subprocess.Popen(self.args, stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                            encoding=self.encoding, preexec_fn=os.setsid)
         try:
             self.pgid = os.getpgid(self.process.pid)
         except ProcessLookupError:
@@ -119,19 +128,19 @@ class LocalShell(Shell):
     def is_dir(self, path):
         return os.path.isdir(path)
 
-    def put_file(self, f, dst_path):
-        with open(dst_path, "wb") as f2:
-            shutil.copyfileobj(f, f2)
+    def put_file(self, f, dst_path, mode):
+        with open(os.open(dst_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode), "wb") as dst:
+            os.fchmod(dst.fileno(), mode)
+            shutil.copyfileobj(f, dst)
 
 
-class LocalReplicationProcess(ReplicationProcess, ProgressReportMixin):
+class LocalReplicationProcess(ProgressReportMixin, ReplicationProcess):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
 
         self.async_exec = None
-        self.encryption_context = None
 
-    def run(self):
+    def _run(self):
         if self.compression is not None:
             raise ReplicationConfigurationError("compression is not supported for local replication (it has no sense)")
 
@@ -169,17 +178,9 @@ class LocalReplicationProcess(ReplicationProcess, ProgressReportMixin):
         if report_progress:
             self._start_progress_observer()
 
-    def wait(self):
-        success = False
-        try:
-            with ZfsSendRecvExceptionHandler(self):
-                self.async_exec.wait()
-                success = True
-        finally:
-            if self.encryption_context is not None:
-                self.encryption_context.exit(success)
-
-            self._stop_progress_observer()
+    def _wait(self):
+        with ZfsSendRecvExceptionHandler(self):
+            self.async_exec.wait()
 
     def stop(self):
         return self.async_exec.stop()

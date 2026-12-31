@@ -21,12 +21,14 @@ class AsyncExec:
     :param Shell shell: The shell to run command on
     :param [str] args: Command arguments
     :param str encoding: Encoding to decode command output
+    :param bytes stdin: Data that the command reads from its standard input
     :param fd stdout: Queue to stream command output line-by-line instead of returning it upon command completion
     """
-    def __init__(self, shell, args, encoding="utf8", stdout=None):
+    def __init__(self, shell, args, encoding="utf8", stdin=None, stdout=None):
         self.shell = shell
         self.args = args
         self.encoding = encoding
+        self.stdin = stdin
         self.stdout = stdout
 
         self.logger = PrefixLoggerAdapter(self.shell.logger, f"async_exec:{next(self._logger_counter)}")
@@ -85,13 +87,13 @@ class Shell:
     def close(self):
         raise NotImplementedError
 
-    def exec(self, args, encoding="utf8", stdout=None, timeout=undefined):
+    def exec(self, args, encoding="utf8", stdin=None, stdout=None, timeout=undefined):
         if timeout is undefined:
             timeout = 600
-        return self.exec_async(args, encoding, stdout).wait(timeout)
+        return self.exec_async(args, encoding, stdin, stdout).wait(timeout)
 
-    def exec_async(self, args, encoding="utf8", stdout=None):
-        async_exec = self.async_exec(self, args, encoding, stdout)
+    def exec_async(self, args, encoding="utf8", stdin=None, stdout=None):
+        async_exec = self.async_exec(self, args, encoding, stdin, stdout)
         async_exec.run()
         return async_exec
 
@@ -104,7 +106,7 @@ class Shell:
     def is_dir(self, path):
         raise NotImplementedError
 
-    def put_file(self, f, dst_path):
+    def put_file(self, f, dst_path, mode):
         raise NotImplementedError
 
     def __repr__(self):
@@ -164,6 +166,8 @@ class ReplicationProcess:
 
         self.logger = PrefixLoggerAdapter(self.transport.logger, f"replication_process:{replication_task_id}")
 
+        self.encryption_context = None
+
         self.progress_observers = []
         self.warning_observers = []
 
@@ -192,12 +196,39 @@ class ReplicationProcess:
                                     exc_info=True)
 
     def run(self):
-        raise NotImplementedError
+        try:
+            self._run()
+        except Exception:
+            self._exit_encryption_context(False)
+            raise
 
     def wait(self):
-        raise NotImplementedError
+        success = False
+        try:
+            self._wait()
+            success = True
+        finally:
+            self._exit_encryption_context(success)
 
     def stop(self):
+        raise NotImplementedError
+
+    def _exit_encryption_context(self, success):
+        if self.encryption_context is None:
+            return
+
+        try:
+            self.encryption_context.exit(success)
+        except Exception:
+            if success:
+                raise
+
+            self.logger.warning("Failed to clean up encryption context", exc_info=True)
+
+    def _run(self):
+        raise NotImplementedError
+
+    def _wait(self):
         raise NotImplementedError
 
 

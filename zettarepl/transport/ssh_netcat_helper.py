@@ -56,18 +56,18 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     if args.listen:
-        e = None
+        error = None
         for port in range(args.listen_min_port, args.listen_max_port + 1):
             try:
                 s = socket.create_server((args.listen, port), family=address_family(args.listen), dualstack_ipv6=True)
                 break
             except socket.error as e:
                 if e.errno == socket.errno.EADDRINUSE:
-                    pass
+                    error = e
                 else:
                     raise
         else:
-            sys.stderr.write(f"Failed to listen specified port range: {e!r}\n")
+            sys.stderr.write(f"Failed to listen specified port range: {error!r}\n")
             sys.exit(1)
         s.listen()
         token = "".join([random.choice(string.ascii_letters + string.digits) for _ in range(128)])

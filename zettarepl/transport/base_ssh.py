@@ -3,6 +3,7 @@ import errno
 import logging
 import io
 import shlex
+import shutil
 import socket
 import stat
 import threading
@@ -45,6 +46,10 @@ class SshTransportAsyncExec(AsyncExec):
             ),
             timeout=10
         )
+        if self.stdin is not None:
+            self.stdin_fd.write(self.stdin)
+            self.stdin_fd.flush()
+            self.stdin_fd.channel.shutdown_write()
         self._copy_stdout_from(self.stdout_fd)
 
     def wait(self, timeout=None):
@@ -210,10 +215,12 @@ class SshTransportShell(Shell):
     def is_dir(self, path):
         return stat.S_ISDIR(self.get_sftp().lstat(path).st_mode)
 
-    def put_file(self, f, dst_path):
+    def put_file(self, f, dst_path, mode):
         sftp = self.get_sftp()
         incomplete_path = dst_path + ".incomplete"
-        sftp.putfo(f, incomplete_path)
+        with sftp.open(incomplete_path, "wb") as dst:
+            dst.chmod(mode)
+            shutil.copyfileobj(f, dst)
         sftp.rename(incomplete_path, dst_path)
 
 

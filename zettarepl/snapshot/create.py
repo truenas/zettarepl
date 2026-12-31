@@ -7,7 +7,6 @@ import typing
 import tempfile
 
 from zettarepl.transport.interface import *
-from zettarepl.transport.utils import put_buffer
 from zettarepl.dataset.list import list_datasets
 from zettarepl.dataset.exclude import should_exclude
 from zettarepl.zcp.render_zcp import render_zcp
@@ -44,12 +43,11 @@ def create_snapshot(shell: Shell, snapshot: Snapshot, recursive: bool, exclude_r
             snapshot.name,
             iterate_excluded_datasets(exclude_rules, list_datasets(shell, snapshot.dataset, recursive)),
         )
-        program = put_buffer(snapshot_program, "recursive_snapshot_exclude.lua", shell)
 
-        args = ["zfs", "program", pool_name, program]
+        args = ["zfs", "program", pool_name, "-"]
 
         try:
-            shell.exec(args)
+            shell.exec(args, stdin=snapshot_program.getvalue())
         except ExecException as e:
             logger.debug(e)
             errors = []
