@@ -6,6 +6,7 @@ import os
 import shutil
 import signal
 import subprocess
+import tempfile
 
 from zettarepl.replication.error import ReplicationConfigurationError
 from zettarepl.utils.shlex import pipe
@@ -41,8 +42,16 @@ class LocalAsyncExec(AsyncExec):
 
     def run(self):
         self.logger.debug("Running %r", self.args)
-        self.process = subprocess.Popen(self.args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                        encoding=self.encoding, preexec_fn=os.setsid)
+        with contextlib.ExitStack() as stack:
+            stdin = None
+            if self.stdin is not None:
+                # An unnamed file holds stdin, because a pipe blocks the writer when the data exceeds the pipe buffer.
+                stdin = stack.enter_context(tempfile.TemporaryFile())
+                stdin.write(self.stdin)
+                stdin.seek(0)
+
+            self.process = subprocess.Popen(self.args, stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                            encoding=self.encoding, preexec_fn=os.setsid)
         try:
             self.pgid = os.getpgid(self.process.pid)
         except ProcessLookupError:

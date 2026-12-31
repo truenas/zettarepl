@@ -45,6 +45,10 @@ class SshTransportAsyncExec(AsyncExec):
             ),
             timeout=10
         )
+        if self.stdin is not None:
+            self.stdin_fd.write(self.stdin)
+            self.stdin_fd.flush()
+            self.stdin_fd.channel.shutdown_write()
         self._copy_stdout_from(self.stdout_fd)
 
     def wait(self, timeout=None):

@@ -24,7 +24,7 @@ class PrematureExit(Exception):
 class AsyncExecTee(AsyncExec):
     def __init__(self, shell, args, encoding="utf8", stdout=None):
         assert stdout is None
-        super().__init__(shell, args, encoding, stdout)
+        super().__init__(shell, args, encoding, stdout=stdout)
 
         self.queue = queue.Queue()
         self.returncode = None
@@ -36,7 +36,7 @@ class AsyncExecTee(AsyncExec):
     def run(self):
         q = queue.Queue()
 
-        self.async_exec = self.shell.exec_async(self.args, self.encoding, q)
+        self.async_exec = self.shell.exec_async(self.args, self.encoding, stdout=q)
 
         threading.Thread(daemon=True, name=f"{threading.current_thread().name}.async_exec_tee.read",
                          target=self._read, args=(q,)).start()
