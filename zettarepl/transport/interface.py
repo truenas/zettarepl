@@ -199,8 +199,7 @@ class ReplicationProcess:
         try:
             self._run()
         except Exception:
-            if self.encryption_context is not None:
-                self.encryption_context.exit(False)
+            self._exit_encryption_context(False)
             raise
 
     def wait(self):
@@ -209,11 +208,22 @@ class ReplicationProcess:
             self._wait()
             success = True
         finally:
-            if self.encryption_context is not None:
-                self.encryption_context.exit(success)
+            self._exit_encryption_context(success)
 
     def stop(self):
         raise NotImplementedError
+
+    def _exit_encryption_context(self, success):
+        if self.encryption_context is None:
+            return
+
+        try:
+            self.encryption_context.exit(success)
+        except Exception:
+            if success:
+                raise
+
+            self.logger.warning("Failed to clean up encryption context", exc_info=True)
 
     def _run(self):
         raise NotImplementedError
