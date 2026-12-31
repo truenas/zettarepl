@@ -3,6 +3,7 @@ from collections import namedtuple
 import enum
 import json
 import logging
+import os
 import threading
 
 from zettarepl.replication.error import ReplicationError, ReplicationConfigurationError
@@ -12,7 +13,7 @@ from .async_exec_tee import AsyncExecTee
 from .base_ssh import BaseSshTransport
 from .encryption_context import EncryptionContext
 from .interface import *
-from .utils import get_properties_exclude_override, put_file
+from .utils import get_properties_exclude_override
 from .zfscli.exception import ZfsSendRecvExceptionHandler
 
 logger = logging.getLogger(__name__)
@@ -67,12 +68,13 @@ class SshNetcatReplicationProcess(ReplicationProcess):
         if self.speed_limit is not None:
             raise ReplicationConfigurationError("speed-limit is not supported for ssh+netcat replication")
 
-        local_helper = put_file("transport/ssh_netcat_helper.py", self.local_shell)
-        remote_helper = put_file("transport/ssh_netcat_helper.py", self.remote_shell)
+        with open(os.path.join(os.path.dirname(__file__), "ssh_netcat_helper.py"), "rb") as f:
+            helper = f.read()
 
         # Listen
 
-        listen_args = ["--listen", self.transport.active_side_listen_address,
+        listen_args = ["python3", "-u", "-",
+                       "--listen", self.transport.active_side_listen_address,
                        "--listen-min-port", str(self.transport.active_side_min_port),
                        "--listen-max-port", str(self.transport.active_side_max_port)]
 
@@ -124,7 +126,6 @@ class SshNetcatReplicationProcess(ReplicationProcess):
 
         if self.transport.active_side == SshNetcatTransportActiveSide.LOCAL:
             listen_shell = self.local_shell
-            listen_args = ["python3", "-u", local_helper] + listen_args
 
             if self.direction == ReplicationDirection.PUSH:
                 listen_args.extend(send_args)
@@ -135,7 +136,6 @@ class SshNetcatReplicationProcess(ReplicationProcess):
 
         elif self.transport.active_side == SshNetcatTransportActiveSide.REMOTE:
             listen_shell = self.remote_shell
-            listen_args = ["python3", "-u", remote_helper] + listen_args
 
             if self.direction == ReplicationDirection.PUSH:
                 listen_args.extend(receive_args)
@@ -147,7 +147,7 @@ class SshNetcatReplicationProcess(ReplicationProcess):
         else:
             raise ValueError(f"Invalid active side: {self.transport.active_side!r}")
 
-        self.listen_exec = AsyncExecTee(listen_shell, listen_args)
+        self.listen_exec = AsyncExecTee(listen_shell, listen_args, stdin=helper)
         self.listen_exec.run()
 
         try:
@@ -169,13 +169,13 @@ class SshNetcatReplicationProcess(ReplicationProcess):
                 connect_address = self.transport.hostname
             logger.info("Automatically chose connect address %r", connect_address)
 
-        connect_args = ["--connect", connect_address,
+        connect_args = ["python3", "-u", "-",
+                        "--connect", connect_address,
                         "--connect-port", str(listen["port"]),
                         "--connect-token", listen["token"]]
 
         if self.transport.active_side == SshNetcatTransportActiveSide.LOCAL:
             connect_shell = self.remote_shell
-            connect_args = ["python3", "-u", remote_helper] + connect_args
 
             if self.direction == ReplicationDirection.PUSH:
                 connect_args.extend(receive_args)
@@ -186,7 +186,6 @@ class SshNetcatReplicationProcess(ReplicationProcess):
 
         elif self.transport.active_side == SshNetcatTransportActiveSide.REMOTE:
             connect_shell = self.local_shell
-            connect_args = ["python3", "-u", local_helper] + connect_args
 
             if self.direction == ReplicationDirection.PUSH:
                 connect_args.extend(send_args)
@@ -198,7 +197,7 @@ class SshNetcatReplicationProcess(ReplicationProcess):
         else:
             raise ValueError(f"Invalid active side: {self.transport.active_side!r}")
 
-        self.connect_exec = connect_shell.exec_async(connect_args)
+        self.connect_exec = connect_shell.exec_async(connect_args, stdin=helper)
 
     def wait(self):
         success = False
